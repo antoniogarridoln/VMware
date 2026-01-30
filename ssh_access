@@ -1,0 +1,134 @@
+# Acesso SSH ao host VMware ESXi
+
+## Habilitar SSH pelo console do ESXi (DCUI) — método mais confiável
+
+No host, aperte F2 (Customize System/View Logs)
+
+Faça login como root
+Vá em: Troubleshooting Options
+Ative:
+
+- Enable ESXi Shell
+- Enable SSH
+
+(Opcional) Em Disable SSH timeout, deixe temporariamente 0 (Disabled) só pra testar e não expirar.
+
+➡️ Agora o serviço SSH deveria estar rodando.
+
+## Confirmar que o serviço está “ON” (via DCUI ou Host Client)
+Pelo Host Client (https://IP-do-ESXi/ui)
+
+Login
+Host → Manage → Services
+
+Procure:
+- TSM-SSH (SSH)
+- TSM (ESXi Shell)
+
+Clique em Start (e opcional Policy: Start and stop with host)
+
+## Verificar se o ESXi está ouvindo na porta 22
+
+Se você tem acesso ao console (Shell) do ESXi:
+
+- esxcli network ip connection list | grep ":22"
+
+## Se não retornar nada, o sshd pode não estar ativo.
+
+Forçar start via CLI:
+
+- /etc/init.d/TSM-SSH start
+- chkconfig TSM-SSH on
+
+
+## Checar status:
+
+/etc/init.d/TSM-SSH status
+
+# Liberar no firewall do ESXi (muito comum bloquear)
+
+No Shell do ESXi:
+
+- esxcli network firewall ruleset list | grep ssh
+
+
+## Habilitar o ruleset SSH:
+
+- esxcli network firewall ruleset set -e true -r sshServer
+- esxcli network firewall refresh
+
+
+## Confirmar:
+
+- esxcli network firewall ruleset list | grep sshServer
+
+
+# Checar Lockdown Mode e permissões (derruba login às vezes)
+
+No Host Client:
+
+Host → Manage → Security & Users
+
+Veja Lockdown Mode
+
+Para teste: deixe Disabled
+
+
+# SE MESMO ASSIM ESTIVER RECEBENDO A MENSGEM ABAIXO:
+
+ssh root@192.168.68.62       
+@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @
+@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+IT IS POSSIBLE THAT SOMEONE IS DOING SOMETHING NASTY!
+Someone could be eavesdropping on you right now (man-in-the-middle attack)!
+It is also possible that a host key has just been changed.
+The fingerprint for the ECDSA key sent by the remote host is
+SHA256:OKNbp9rDfU+s0HHoyqZ2Y5s8GWpBUydUDXioBZmu8Rw.
+Please contact your system administrator.
+Add correct host key in /Users/antoniogarrido/.ssh/known_hosts to get rid of this message.
+Offending ECDSA key in /Users/antoniogarrido/.ssh/known_hosts:3
+Host key for 192.168.68.62 has changed and you have requested strict checking.
+Host key verification failed.
+
+
+# Resolver o “warning” + queda de conexão (causas mais comuns)
+# Host key mudou (você reinstalou ESXi ou trocou a instalação)
+
+Do seu computador (cliente), remova a chave antiga:
+
+- ssh-keygen -R 192.168.68.62
+
+## Voce tera um retorno parecido com:
+
+# Host 192.168.68.62 found: line 1
+# Host 192.168.68.62 found: line 2
+# Host 192.168.68.62 found: line 3
+/Users/antoniogarrido/.ssh/known_hosts updated.
+Original contents retained as /Users/antoniogarrido/.ssh/known_hosts.old
+
+Depois conecte de novo:
+
+- ssh root@192.168.68.62
+
+## Voce tera um retorno parecido com:
+ 
+The authenticity of host '192.168.68.62 (192.168.68.62)' can't be established.
+ECDSA key fingerprint is SHA256:OKNbp9rDfU+s0HHoyqZ2Y5s8GWpBUydUDXioBZmu8Rw.
+This key is not known by any other names.
+Are you sure you want to continue connecting (yes/no/[fingerprint])? yes
+Warning: Permanently added '192.168.68.62' (ECDSA) to the list of known hosts.
+(root@192.168.68.62) Password: 
+The time and date of this login have been sent to the system logs.
+
+WARNING:
+   All commands run on the ESXi shell are logged and may be included in
+   support bundles. Do not provide passwords directly on the command line.
+   Most tools can prompt for secrets or accept them from standard input.
+
+VMware offers powerful and supported automation tools. Please
+see https://developer.vmware.com for details.
+
+The ESXi Shell can be disabled by an administrative user. See the
+vSphere Security documentation for more information.
+[root@vmware:~] 
